@@ -4,19 +4,20 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * AuditEvent - AMQP message payload for audit queue
+ * AuditEvent - payload for audit.queue; records note activity for background logging
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class AuditEvent {
+public class AuditEvent implements Serializable {
     private Long userId;
-    private String action;       // "NOTE_CREATED", "NOTE_UPDATED", "NOTE_DELETED"
-    private Long resourceId;
-    private String resourceType; // "NOTE", "USER"
+    private Long noteId;
+    private String action;   // CREATE, UPDATE, DELETE, PIN, ARCHIVE, TRASH
     private LocalDateTime timestamp;
+    private String details;
 }
