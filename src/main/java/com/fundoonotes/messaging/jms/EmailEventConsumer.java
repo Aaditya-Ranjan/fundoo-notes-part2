@@ -7,22 +7,21 @@ import org.springframework.jms.annotation.JmsListener;
 import org.springframework.stereotype.Component;
 
 /**
- * EmailEventConsumer - listens to ActiveMQ queues and processes email events
+ * EmailEventConsumer - listens to JMS queues and processes email events
  *
  * Study note from doc:
- * "Consumer / Listener: The part that receives and processes the message."
- * "@JmsListener(destination = 'user.registration.queue')"
+ * "@JmsListener(destination = 'user.registration.queue')
+ *  public void handleRegistration(String email) { ... }"
  *
- * Async flow:
- * 1. UserService.register() → saves user → EmailEventProducer sends to queue
- * 2. API response returned to client immediately
- * 3. @JmsListener picks up the message from queue (background thread)
- * 4. Consumer processes: send actual email / log / trigger notifications
+ * How it works:
+ * 1. Producer sends EmailEvent object to the queue
+ * 2. ActiveMQ broker holds message until a consumer is ready
+ * 3. @JmsListener picks up the message automatically
+ * 4. Consumer processes it (send actual email via SMTP/Mailgun/etc.)
+ * 5. Main API thread was never blocked by this work
  *
- * In a real project, this would call an EmailService (JavaMail / SendGrid).
- * Here it demonstrates the pattern with detailed logging.
- *
- * containerFactory = "jmsListenerContainerFactory" links to our JmsConfig bean
+ * In production: the body of each method would call an email SDK.
+ * For this project: we log the event to demonstrate the async flow.
  */
 @Component
 public class EmailEventConsumer {
@@ -30,68 +29,44 @@ public class EmailEventConsumer {
     private static final Logger log = LoggerFactory.getLogger(EmailEventConsumer.class);
 
     /**
-     * Listen to registration queue → process welcome emails
+     * Listens to user.registration.queue
+     * Triggered after every new user registration
      */
-    @JmsListener(
-            destination = JmsConfig.REGISTRATION_QUEUE,
-            containerFactory = "jmsListenerContainerFactory"
-    )
+    @JmsListener(destination = JmsConfig.REGISTRATION_QUEUE,
+                 containerFactory = "jmsListenerContainerFactory")
     public void handleRegistrationEmail(EmailEvent event) {
-        log.info("=== JMS Consumer: Received REGISTRATION email event ===");
+        log.info("=== JMS CONSUMER: Registration email ===");
         log.info("To      : {}", event.getToEmail());
         log.info("Subject : {}", event.getSubject());
-        log.info("Type    : {}", event.getEventType());
-
-        // Simulate email sending (replace with JavaMail / SendGrid in production)
-        processEmail(event);
-
-        log.info("=== JMS Consumer: Welcome email processed for: {} ===",
-                event.getToEmail());
-    }
-
-    /**
-     * Listen to reset queue → process password reset emails
-     */
-    @JmsListener(
-            destination = JmsConfig.RESET_QUEUE,
-            containerFactory = "jmsListenerContainerFactory"
-    )
-    public void handlePasswordResetEmail(EmailEvent event) {
-        log.info("=== JMS Consumer: Received RESET email event ===");
-        log.info("To      : {}", event.getToEmail());
-        log.info("Subject : {}", event.getSubject());
-
-        processEmail(event);
-
-        log.info("=== JMS Consumer: Reset email processed for: {} ===",
-                event.getToEmail());
-    }
-
-    /**
-     * Listen to notification queue → process general notifications
-     */
-    @JmsListener(
-            destination = JmsConfig.NOTIFICATION_QUEUE,
-            containerFactory = "jmsListenerContainerFactory"
-    )
-    public void handleNotificationEmail(EmailEvent event) {
-        log.info("=== JMS Consumer: Received NOTIFICATION email event ===");
-        log.info("To      : {}", event.getToEmail());
         log.info("Body    : {}", event.getBody());
-
-        processEmail(event);
-
-        log.info("=== JMS Consumer: Notification email processed for: {} ===",
-                event.getToEmail());
+        log.info("Type    : {}", event.getEventType());
+        // In production: emailService.send(event.getToEmail(), event.getSubject(), event.getBody());
+        log.info("Welcome email sent successfully to: {}", event.getToEmail());
     }
 
     /**
-     * Central email processing method
-     * In production: call JavaMailSender or third-party email API here
+     * Listens to user.reset.queue
+     * Triggered when user requests password reset
      */
-    private void processEmail(EmailEvent event) {
-        log.debug("Processing email: type={} to={}", event.getEventType(), event.getToEmail());
-        // JavaMailSender.send(buildMimeMessage(event)) ← real impl
-        log.info("Email dispatched successfully to: {}", event.getToEmail());
+    @JmsListener(destination = JmsConfig.RESET_QUEUE,
+                 containerFactory = "jmsListenerContainerFactory")
+    public void handleResetEmail(EmailEvent event) {
+        log.info("=== JMS CONSUMER: Reset email ===");
+        log.info("To: {} | Body: {}", event.getToEmail(), event.getBody());
+        // In production: emailService.send(...)
+        log.info("Reset email sent to: {}", event.getToEmail());
+    }
+
+    /**
+     * Listens to note.notification.queue
+     * Triggered for note-related activity notifications
+     */
+    @JmsListener(destination = JmsConfig.NOTIFICATION_QUEUE,
+                 containerFactory = "jmsListenerContainerFactory")
+    public void handleNoteNotification(EmailEvent event) {
+        log.info("=== JMS CONSUMER: Note notification ===");
+        log.info("To: {} | Message: {}", event.getToEmail(), event.getBody());
+        // In production: pushNotificationService.send(...) or emailService.send(...)
+        log.info("Note notification delivered to: {}", event.getToEmail());
     }
 }

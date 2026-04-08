@@ -7,79 +7,58 @@ import org.springframework.jms.core.JmsTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * EmailEventProducer - publishes email events to ActiveMQ queues
+ * EmailEventProducer - publishes email events to JMS queues using JmsTemplate
  *
  * Study note from doc:
- * "Producer: The part of the application that sends a message."
  * "After user registration, push a 'send verification mail' message
  *  instead of sending the mail inside the request thread."
  *
- * Why async?
- * - The registration API responds to the client immediately
- * - Email sending happens in the background via JMS consumer
- * - If email fails, the registration itself is not rolled back
- *
- * Usage: Call from UserService after saving user to DB
+ * Flow: UserServiceImpl.register() -> publishWelcomeEmail() -> queue -> EmailEventConsumer
  */
 @Service
 public class EmailEventProducer {
 
     private static final Logger log = LoggerFactory.getLogger(EmailEventProducer.class);
-
     private final JmsTemplate jmsTemplate;
 
     public EmailEventProducer(JmsTemplate jmsTemplate) {
         this.jmsTemplate = jmsTemplate;
     }
 
-    /**
-     * Send welcome email event after user registration
-     * Queue: user.registration.queue
-     */
-    public void sendWelcomeEmailEvent(String email, String firstName) {
+    /** Publish welcome email event after user registration */
+    public void publishWelcomeEmail(String toEmail, String firstName) {
         EmailEvent event = EmailEvent.builder()
-                .toEmail(email)
+                .toEmail(toEmail)
                 .subject("Welcome to Fundoo Notes!")
-                .body("Hi " + firstName + ", welcome to Fundoo Notes. Start taking notes today!")
+                .body("Hello " + firstName + ", your account has been created successfully.")
                 .eventType("WELCOME")
                 .build();
-
         jmsTemplate.convertAndSend(JmsConfig.REGISTRATION_QUEUE, event);
-        log.info("Welcome email event published to JMS queue: {} for email: {}",
-                JmsConfig.REGISTRATION_QUEUE, email);
+        log.info("Welcome email event published to queue: {} for: {}",
+                JmsConfig.REGISTRATION_QUEUE, toEmail);
     }
 
-    /**
-     * Send password reset email event
-     * Queue: user.reset.queue
-     */
-    public void sendPasswordResetEmailEvent(String email, String resetCode) {
+    /** Publish reset password email event */
+    public void publishResetEmail(String toEmail, String resetCode) {
         EmailEvent event = EmailEvent.builder()
-                .toEmail(email)
-                .subject("Fundoo Notes - Password Reset Request")
-                .body("Your password reset code is: " + resetCode +
-                        ". This code expires in 10 minutes.")
+                .toEmail(toEmail)
+                .subject("Fundoo Notes - Reset Your Password")
+                .body("Your password reset code: " + resetCode + " (valid 10 minutes)")
                 .eventType("RESET_PASSWORD")
                 .build();
-
         jmsTemplate.convertAndSend(JmsConfig.RESET_QUEUE, event);
-        log.info("Password reset email event published to JMS queue: {} for email: {}",
-                JmsConfig.RESET_QUEUE, email);
+        log.info("Reset email event published for: {}", toEmail);
     }
 
-    /**
-     * Send general note notification event
-     * Queue: note.notification.queue
-     */
-    public void sendNoteNotificationEvent(String email, String message) {
+    /** Publish general note activity notification */
+    public void publishNoteNotification(String toEmail, String message) {
         EmailEvent event = EmailEvent.builder()
-                .toEmail(email)
-                .subject("Fundoo Notes - Notification")
+                .toEmail(toEmail)
+                .subject("Fundoo Notes - Activity Notification")
                 .body(message)
-                .eventType("NOTIFICATION")
+                .eventType("NOTE_NOTIFICATION")
                 .build();
-
         jmsTemplate.convertAndSend(JmsConfig.NOTIFICATION_QUEUE, event);
-        log.info("Notification event published to JMS queue for email: {}", email);
+        log.info("Note notification event published for: {}", toEmail);
     }
 }
