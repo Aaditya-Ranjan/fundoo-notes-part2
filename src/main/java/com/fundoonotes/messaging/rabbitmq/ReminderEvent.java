@@ -4,21 +4,24 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * ReminderEvent - AMQP message payload for reminder queue
- * Serialized as JSON by Jackson2JsonMessageConverter
+ * ReminderEvent - message payload for RabbitMQ reminder queue
+ *
+ * Study note: Message payload is "actual data sent inside the message,
+ * often JSON text or a DTO-like object."
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ReminderEvent {
+public class ReminderEvent implements Serializable {
     private Long noteId;
     private Long userId;
     private String userEmail;
     private String noteTitle;
     private LocalDateTime reminderTime;
-    private String eventType; // "REMINDER_CREATED", "REMINDER_UPDATED", "REMINDER_DELETED"
+    private String reminderMessage;
 }
