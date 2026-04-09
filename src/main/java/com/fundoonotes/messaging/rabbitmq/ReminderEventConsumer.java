@@ -10,15 +10,11 @@ import org.springframework.stereotype.Component;
  * ReminderEventConsumer - listens to RabbitMQ queues and processes events
  *
  * Study note from doc:
- * "@RabbitListener(queues = 'reminder.queue')
- *  public void consumeReminder(ReminderEvent event) { ... }"
+ * "@RabbitListener(queues = 'reminder.queue') listens for messages.
+ *  Consumer: Application code listening for messages."
  *
- * How it works:
- * 1. Producer publishes ReminderEvent to notes.exchange
- * 2. Exchange routes to reminder.queue via binding
- * 3. @RabbitListener picks up message, Spring deserializes JSON -> ReminderEvent
- * 4. Consumer sends push notification / email / in-app alert
- * 5. Main API was never blocked by this notification work
+ * Processing happens asynchronously in a separate thread.
+ * In production: send actual email/push notification to user.
  */
 @Component
 public class ReminderEventConsumer {
@@ -26,32 +22,32 @@ public class ReminderEventConsumer {
     private static final Logger log = LoggerFactory.getLogger(ReminderEventConsumer.class);
 
     /**
-     * Processes reminder events from reminder.queue
-     * In production: send push notification, email, or in-app alert
+     * Consume reminder events from reminder.queue
+     * Triggered when ReminderEventProducer.publishReminderEvent() is called
      */
     @RabbitListener(queues = RabbitMQConfig.REMINDER_QUEUE)
     public void consumeReminderEvent(ReminderEvent event) {
-        log.info("=== RABBITMQ CONSUMER: Reminder event received ===");
-        log.info("NoteId       : {}", event.getNoteId());
-        log.info("UserId       : {}", event.getUserId());
-        log.info("UserEmail    : {}", event.getUserEmail());
-        log.info("NoteTitle    : {}", event.getNoteTitle());
-        log.info("ReminderTime : {}", event.getReminderTime());
-        log.info("Message      : {}", event.getReminderMessage());
-        // In production: notificationService.sendReminder(event)
-        log.info("Reminder notification dispatched for noteId: {}", event.getNoteId());
+        log.info("RABBITMQ CONSUMER: Received reminder event for noteId: {} userId: {}",
+                event.getNoteId(), event.getUserId());
+        log.info("Reminder time: {} | Note: {}", event.getReminderTime(), event.getNoteTitle());
+
+        // === In production: send email, push notification, or SMS ===
+        // notificationService.sendReminder(event.getUserEmail(), event.getMessage());
+        log.info("Reminder notification processed for user: {}", event.getUserEmail());
     }
 
     /**
-     * Processes audit events from audit.queue
-     * Records note activity for analytics, compliance, or audit trails
+     * Consume audit events from audit.queue
+     * Triggered when any audit action is published
      */
     @RabbitListener(queues = RabbitMQConfig.AUDIT_QUEUE)
     public void consumeAuditEvent(AuditEvent event) {
-        log.info("=== RABBITMQ CONSUMER: Audit event received ===");
-        log.info("Action    : {} | NoteId: {} | UserId: {}", event.getAction(), event.getNoteId(), event.getUserId());
-        log.info("Timestamp : {} | Details: {}", event.getTimestamp(), event.getDetails());
-        // In production: auditRepository.save(event) or analyticsService.record(event)
-        log.info("Audit event recorded for action: {}", event.getAction());
+        log.info("RABBITMQ CONSUMER: Audit event received → action: {} | userId: {} | resource: {} id: {}",
+                event.getAction(), event.getUserId(),
+                event.getResourceType(), event.getResourceId());
+
+        // === In production: save to audit log table or ElasticSearch ===
+        // auditRepository.save(mapToAuditLog(event));
+        log.info("Audit event logged at: {}", event.getTimestamp());
     }
 }
