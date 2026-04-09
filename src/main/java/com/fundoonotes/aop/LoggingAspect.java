@@ -13,28 +13,26 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 
 /**
- * LoggingAspect - cross-cutting logging for all service methods
+ * LoggingAspect - cross-cutting logging concern for all service methods
  *
  * Study note from doc:
  * "AOP lets you place repeated behavior in one central place instead of
  *  writing the same logic in many controllers and services."
  *
- * Cross-cutting concern: Logging belongs to every service method,
- * but writing log.info("entering method...") in EVERY method is
- * code duplication. AOP centralizes this here.
+ * AOP Concepts:
+ * - Aspect   : this class containing cross-cutting logic
+ * - Pointcut : expression selecting which methods are targeted
+ * - Advice   : the action (@Before, @After, @AfterThrowing)
+ * - JoinPoint: represents the intercepted method call
  *
- * Concepts used:
- * - @Aspect      : marks this class as an aspect
- * - @Pointcut    : defines WHICH methods to intercept
- * - @Before      : runs BEFORE the intercepted method
- * - @After       : runs AFTER the intercepted method (always)
- * - @AfterThrowing: runs only if the method throws an exception
- * - JoinPoint    : gives access to method name, args, class info
+ * This aspect targets ALL methods in the service package.
+ * Without AOP: log.info("method entry") in every service method
+ * With AOP: write once here, applies everywhere automatically
  *
- * Pointcut expression: execution(* com.fundoonotes.service..*(..))
- * - *           : any return type
- * - com.fundoonotes.service.. : service package and sub-packages
- * - *(..)       : any method with any arguments
+ * Pointcut: execution(* com.fundoonotes.service..*(..))
+ * - *        : any return type
+ * - ..service: service package and sub-packages
+ * - *(..)    : any method with any parameters
  */
 @Aspect
 @Component
@@ -42,72 +40,69 @@ public class LoggingAspect {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingAspect.class);
 
-    // ─── Pointcut Definitions ────────────────────────────────────────────────
+    // ─── Pointcut Definitions ─────────────────────────────────────────────────
 
     /**
-     * Matches all methods in service package and sub-packages
-     * Reusable pointcut - referenced by @Before, @After, @AfterThrowing
+     * Pointcut: all methods in service package and sub-packages
      */
     @Pointcut("execution(* com.fundoonotes.service..*(..))")
     public void serviceLayerPointcut() {}
 
     /**
-     * Matches all methods in controller package
+     * Pointcut: all methods in controller package
      */
     @Pointcut("execution(* com.fundoonotes.controller..*(..))")
     public void controllerLayerPointcut() {}
 
-    // ─── @Before Advice ──────────────────────────────────────────────────────
+    /**
+     * Pointcut: both service and controller layers
+     */
+    @Pointcut("serviceLayerPointcut() || controllerLayerPointcut()")
+    public void applicationLayerPointcut() {}
+
+    // ─── Before Advice ────────────────────────────────────────────────────────
 
     /**
-     * Runs BEFORE every service method
-     * Logs: class name, method name, and arguments passed
+     * @Before - runs BEFORE the target method executes
+     * Logs method entry with class name, method name, and arguments
      */
     @Before("serviceLayerPointcut()")
-    public void logBeforeServiceMethod(JoinPoint joinPoint) {
+    public void logBeforeMethod(JoinPoint joinPoint) {
         String className  = joinPoint.getTarget().getClass().getSimpleName();
         String methodName = joinPoint.getSignature().getName();
         Object[] args     = joinPoint.getArgs();
 
-        log.debug("[AOP BEFORE] {}.{}() called with args: {}",
+        log.debug("→ ENTERING  [{}.{}] | Args: {}",
                 className, methodName, Arrays.toString(args));
     }
 
-    /**
-     * Runs BEFORE every controller method
-     * Logs incoming API request method name
-     */
-    @Before("controllerLayerPointcut()")
-    public void logBeforeControllerMethod(JoinPoint joinPoint) {
-        String methodName = joinPoint.getSignature().getName();
-        log.info("[AOP BEFORE] Controller method invoked: {}", methodName);
-    }
-
-    // ─── @After Advice ────────────────────────────────────────────────────────
+    // ─── After Advice ─────────────────────────────────────────────────────────
 
     /**
-     * Runs AFTER every service method (whether success or exception)
-     * Logs method completion
+     * @After - runs AFTER the target method (whether success or exception)
+     * Logs method exit - confirms execution completed
      */
     @After("serviceLayerPointcut()")
-    public void logAfterServiceMethod(JoinPoint joinPoint) {
+    public void logAfterMethod(JoinPoint joinPoint) {
         String className  = joinPoint.getTarget().getClass().getSimpleName();
         String methodName = joinPoint.getSignature().getName();
-        log.debug("[AOP AFTER] {}.{}() completed", className, methodName);
+
+        log.debug("← EXITING   [{}.{}]", className, methodName);
     }
 
-    // ─── @AfterThrowing Advice ────────────────────────────────────────────────
+    // ─── AfterThrowing Advice ─────────────────────────────────────────────────
 
     /**
-     * Runs only when a service method throws an exception
-     * Logs the exception class and message for centralized error visibility
-     * Does NOT suppress the exception - it continues propagating normally
+     * @AfterThrowing - runs when the target method throws an exception
+     * Centralizes exception logging without try-catch in every service
+     * Logs class, method, exception type, and message
      */
     @AfterThrowing(pointcut = "serviceLayerPointcut()", throwing = "exception")
-    public void logServiceException(JoinPoint joinPoint, Throwable exception) {
+    public void logException(JoinPoint joinPoint, Throwable exception) {
         String className  = joinPoint.getTarget().getClass().getSimpleName();
         String methodName = joinPoint.getSignature().getName();
-        log.error("[AOP EXCEPTION] {}.{}() threw: {} - Message: {}",
+
+        log.error("✗ EXCEPTION in [{}.{}] | Type: {} | Message: {}",
                 className, methodName,
                 exception.getClass().getSimpleName(),
                 exception.getMessage());
