@@ -1,0 +1,82 @@
+# ─── Spring Cloud Gateway Configuration ─────────────────────────────────────
+#
+# Study note from doc:
+# "API Gateway: Single entry point for the frontend or client apps."
+# "Config Server: Keeps common configuration in one central place."
+# "Service Discovery: Lets services find each other dynamically."
+#
+# When Fundoo Notes grows into microservices:
+#   User Service    → handles registration, login, profile
+#   Notes Service   → handles note CRUD, pin, archive, trash
+#   Reminder Service → handles reminder scheduling
+#   Notification Service → handles email/push delivery
+#
+# Gateway routes ALL requests from the frontend:
+#   /api/users/**  → USER-SERVICE (port 8081)
+#   /api/notes/**  → NOTES-SERVICE (port 8082)
+#   /api/batch/**  → NOTES-SERVICE (port 8082)
+#
+# lb:// prefix = load balancer (resolves service name via Eureka)
+# ─────────────────────────────────────────────────────────────────────────────
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fundoo-gateway
+
+  cloud:
+    gateway:
+      routes:
+        # ─── User Service Routes ────────────────────────────────────────────
+        - id: user-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - StripPrefix=0
+
+        # ─── Notes Service Routes ───────────────────────────────────────────
+        - id: notes-service
+          uri: lb://NOTES-SERVICE
+          predicates:
+            - Path=/api/notes/**
+          filters:
+            - StripPrefix=0
+
+        # ─── Batch Service Routes ───────────────────────────────────────────
+        - id: batch-service
+          uri: lb://NOTES-SERVICE
+          predicates:
+            - Path=/api/batch/**
+          filters:
+            - StripPrefix=0
+
+      # Enable CORS for React frontend
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "http://localhost:3000"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - PATCH
+            allowedHeaders: "*"
+            allowCredentials: true
+
+# ─── Eureka Client ──────────────────────────────────────────────────────────
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+# ─── Logging ────────────────────────────────────────────────────────────────
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    com.fundoonotes: DEBUG
