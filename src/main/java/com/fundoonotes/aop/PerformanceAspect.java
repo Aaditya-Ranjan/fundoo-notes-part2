@@ -11,25 +11,22 @@ import org.springframework.stereotype.Component;
  * PerformanceAspect - measures execution time of all service methods
  *
  * Study note from doc:
- * "@Around('execution(* com.example.fundoonotes.service..*(..))')
- *  public Object measureTime(ProceedingJoinPoint joinPoint) throws Throwable {
- *    long start = System.currentTimeMillis();
- *    Object result = joinPoint.proceed();
- *    long end = System.currentTimeMillis();
- *    System.out.println(joinPoint.getSignature() + ' took ' + (end - start) + ' ms');
- *    return result;
- *  }"
+ * "@Around advice wraps around the target method execution.
+ *  ProceedingJoinPoint.proceed() triggers the actual method."
  *
- * @Around is the most powerful advice type:
- * - Wraps the entire method execution
- * - Controls WHEN the method actually runs (joinPoint.proceed())
- * - Can modify return value or suppress exceptions
- * - joinPoint.proceed() must be called to actually run the target method
+ * AOP Concept:
+ * - @Around : most powerful advice - wraps completely around target method
+ * - ProceedingJoinPoint : must call .proceed() to execute the real method
+ * - If .proceed() is not called, the original method is skipped entirely
  *
- * Use case: identify slow methods in Fundoo Notes for performance optimization
- * - Methods taking > 500ms are logged as WARN
- * - Methods taking > 1000ms are logged as ERROR
- * - Normal methods logged as DEBUG
+ * Use cases from doc:
+ * - Execution time measurement (performance monitoring)
+ * - Logging, tracing, metrics
+ * - Transaction management (Spring already does this with AOP internally)
+ *
+ * Warning from doc:
+ * "Do not hide important business decisions inside aspects.
+ *  Keep pointcuts clear and narrow."
  */
 @Aspect
 @Component
@@ -37,37 +34,58 @@ public class PerformanceAspect {
 
     private static final Logger log = LoggerFactory.getLogger(PerformanceAspect.class);
 
-    private static final long WARN_THRESHOLD_MS  = 500L;
-    private static final long ERROR_THRESHOLD_MS = 1000L;
+    // Threshold in ms - warn if method takes longer than this
+    private static final long SLOW_METHOD_THRESHOLD_MS = 500;
 
     /**
-     * @Around wraps every service method
-     * Records start time -> calls actual method -> records end time -> logs difference
+     * @Around - measures execution time for every service method
+     *
+     * Flow:
+     * 1. Record start time
+     * 2. joinPoint.proceed() → executes the real service method
+     * 3. Record end time
+     * 4. Calculate duration and log
+     * 5. Return the original result
+     *
+     * If the method throws, exception propagates naturally after logging.
      */
     @Around("execution(* com.fundoonotes.service..*(..))")
     public Object measureExecutionTime(ProceedingJoinPoint joinPoint) throws Throwable {
 
+        String className  = joinPoint.getTarget().getClass().getSimpleName();
+        String methodName = joinPoint.getSignature().getName();
+
         long startTime = System.currentTimeMillis();
 
-        // Execute the actual target method
+        // Execute the actual service method
         Object result = joinPoint.proceed();
 
-        long endTime       = System.currentTimeMillis();
-        long executionTime = endTime - startTime;
+        long endTime  = System.currentTimeMillis();
+        long duration = endTime - startTime;
 
-        String methodSignature = joinPoint.getSignature().toShortString();
-
-        // Log at different levels based on execution time thresholds
-        if (executionTime > ERROR_THRESHOLD_MS) {
-            log.error("[PERF] SLOW: {} took {}ms (> {}ms threshold)",
-                    methodSignature, executionTime, ERROR_THRESHOLD_MS);
-        } else if (executionTime > WARN_THRESHOLD_MS) {
-            log.warn("[PERF] WARN: {} took {}ms (> {}ms threshold)",
-                    methodSignature, executionTime, WARN_THRESHOLD_MS);
+        // Log performance - WARN if slow, DEBUG if fast
+        if (duration > SLOW_METHOD_THRESHOLD_MS) {
+            log.warn("⚠ SLOW METHOD [{}.{}] → {} ms (threshold: {} ms)",
+                    className, methodName, duration, SLOW_METHOD_THRESHOLD_MS);
         } else {
-            log.debug("[PERF] OK: {} took {}ms", methodSignature, executionTime);
+            log.debug("⏱ PERF [{}.{}] → {} ms",
+                    className, methodName, duration);
         }
 
+        return result;
+    }
+
+    /**
+     * @Around on controller layer for request timing
+     */
+    @Around("execution(* com.fundoonotes.controller..*(..))")
+    public Object measureControllerTime(ProceedingJoinPoint joinPoint) throws Throwable {
+        String methodName = joinPoint.getSignature().toShortString();
+        long start  = System.currentTimeMillis();
+        Object result = joinPoint.proceed();
+        long end    = System.currentTimeMillis();
+
+        log.info("⏱ REQUEST  [{}] → {} ms", methodName, (end - start));
         return result;
     }
 }
